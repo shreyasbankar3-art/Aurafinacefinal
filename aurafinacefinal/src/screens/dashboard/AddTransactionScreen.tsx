@@ -46,6 +46,7 @@ const CATEGORIES = [
 type RootStackParamList = {
   Home: undefined;
   AddTransaction: undefined;
+  TransactionList: undefined;
 };
 
 type Props = NativeStackScreenProps<RootStackParamList, 'AddTransaction'>;
@@ -99,7 +100,7 @@ export default function AddTransactionScreen({ navigation }: Props) {
       );
 
       Alert.alert('Success', 'Transaction saved successfully.', [
-        { text: 'OK', onPress: () => navigation.navigate('Home') },
+        { text: 'OK', onPress: () => navigation.navigate('TransactionList') },
       ]);
     } catch (saveError) {
       const message = saveError instanceof Error ? saveError.message : 'Could not save transaction.';

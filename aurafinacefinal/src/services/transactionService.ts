@@ -9,6 +9,8 @@ import {
   doc,
   serverTimestamp,
   QueryConstraint,
+  onSnapshot,
+  Unsubscribe,
 } from 'firebase/firestore';
 import { db } from '../firebase/config';
 
@@ -18,7 +20,7 @@ export type TransactionType = 'income' | 'expense';
 // Type for Firestore transaction document
 export interface Transaction {
   id: string;
-  userId: string;
+  uid: string;
   title: string;
   amount: number;
   category: string;
@@ -28,7 +30,7 @@ export interface Transaction {
 
 // Type for transaction input (without id and createdAt)
 export interface TransactionInput {
-  userId: string;
+  uid: string;
   title: string;
   amount: number;
   category: string;
@@ -72,7 +74,7 @@ const getErrorMessage = (error: unknown): string => {
  * Validate transaction input
  */
 const validateTransactionInput = (input: Partial<TransactionInput>): void => {
-  if (!input.userId) {
+  if (!input.uid) {
     throw new Error('User ID is required.');
   }
 
@@ -95,7 +97,7 @@ const validateTransactionInput = (input: Partial<TransactionInput>): void => {
 
 /**
  * Add a new transaction to Firestore
- * @param userId User ID (Firebase Auth UID)
+ * @param uid User ID (Firebase Auth UID)
  * @param title Transaction title
  * @param amount Transaction amount
  * @param category Transaction category
@@ -103,13 +105,13 @@ const validateTransactionInput = (input: Partial<TransactionInput>): void => {
  * @returns Transaction data with generated ID
  */
 export async function addTransaction(
-  userId: string,
+  uid: string,
   title: string,
   amount: number,
   category: string,
   type: TransactionType,
 ): Promise<Transaction> {
-  const input: Partial<TransactionInput> = { userId, title, amount, category, type };
+  const input: Partial<TransactionInput> = { uid, title, amount, category, type };
 
   try {
     validateTransactionInput(input);
@@ -117,7 +119,7 @@ export async function addTransaction(
     console.log(`📝 Adding transaction: ${type} - ${title} ($${amount})`);
 
     const transactionData = {
-      userId: userId.trim(),
+      uid: uid.trim(),
       title: title.trim(),
       amount: parseFloat(amount.toString()),
       category: category.trim(),
@@ -130,7 +132,12 @@ export async function addTransaction(
 
     const newTransaction: Transaction = {
       id: docRef.id,
-      ...transactionData,
+      uid: uid.trim(),
+      title: title.trim(),
+      amount: parseFloat(amount.toString()),
+      category: category.trim(),
+      type,
+      createdAt: serverTimestamp(),
     };
 
     console.log(`✅ Transaction created successfully:`, docRef.id);
@@ -144,22 +151,22 @@ export async function addTransaction(
 
 /**
  * Get all transactions for a user, ordered by creation date (newest first)
- * @param userId User ID (Firebase Auth UID)
+ * @param uid User ID (Firebase Auth UID)
  * @returns Array of user transactions
  */
-export async function getTransactions(userId: string): Promise<Transaction[]> {
-  if (!userId || userId.trim().length === 0) {
+export async function getTransactions(uid: string): Promise<Transaction[]> {
+  if (!uid || uid.trim().length === 0) {
     const err = new Error('User ID is required.');
     console.warn('⚠️ Get transactions validation failed:', err.message);
     throw err;
   }
 
   try {
-    console.log(`📂 Fetching transactions for user:`, userId);
+    console.log(`📂 Fetching transactions for user:`, uid);
 
     const transactionsCollection = collection(db, 'transactions');
     const constraints: QueryConstraint[] = [
-      where('userId', '==', userId.trim()),
+      where('uid', '==', uid.trim()),
       orderBy('createdAt', 'desc'),
     ];
 
@@ -178,6 +185,53 @@ export async function getTransactions(userId: string): Promise<Transaction[]> {
     console.error(`❌ Failed to get transactions:`, message);
     throw new Error(message);
   }
+}
+
+/**
+ * Subscribe to real-time transaction updates for a user
+ * @param uid User ID (Firebase Auth UID)
+ * @param callback Function to call when transactions change
+ * @returns Unsubscribe function to stop listening
+ */
+export function subscribeToTransactions(
+  uid: string,
+  callback: (transactions: Transaction[]) => void,
+): Unsubscribe {
+  if (!uid || uid.trim().length === 0) {
+    const err = new Error('User ID is required.');
+    console.warn('⚠️ Subscribe to transactions validation failed:', err.message);
+    throw err;
+  }
+
+  console.log(`🔔 Subscribing to real-time transactions for user:`, uid);
+
+  const transactionsCollection = collection(db, 'transactions');
+  const constraints: QueryConstraint[] = [
+    where('uid', '==', uid.trim()),
+    orderBy('createdAt', 'desc'),
+  ];
+
+  const q = query(transactionsCollection, ...constraints);
+
+  const unsubscribe = onSnapshot(
+    q,
+    (querySnapshot) => {
+      const transactions: Transaction[] = querySnapshot.docs.map((doc) => ({
+        id: doc.id,
+        ...doc.data(),
+      } as Transaction));
+
+      console.log(`📡 Real-time update: ${transactions.length} transaction(s)`);
+      callback(transactions);
+    },
+    (error) => {
+      const message = getErrorMessage(error);
+      console.error(`❌ Real-time subscription error:`, message);
+      throw new Error(message);
+    },
+  );
+
+  return unsubscribe;
 }
 
 /**
