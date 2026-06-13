@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "255854401546",
+    "project_id": "aurafinance-79ce1",
+    "storage_bucket": "aurafinance-79ce1.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:255854401546:android:4e8b3058980b51b8a727f3",
+        "android_client_info": {
+          "package_name": "com.AuraFinance"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBTdx6G593MpewgfU-oUny1bMsc3luebRs"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
